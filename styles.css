@@ -42,11 +42,14 @@
   --color-sem-error: #ef4444;
   --color-sem-warning: #f59e0b;
   
-  --color-brand-primary: #0891b2; /* Cyan/Teal Principal */
-  --color-brand-hover: #0e7490;
-  --color-brand-active: #155e75;
+  --color-brand-primary: #0e7490; /* Cyan/Teal principal (ajustado a contraste AA con texto blanco/sobre blanco) */
+  --color-brand-hover: #155e75;
+  --color-brand-active: #164e63;
   
   --color-border-base: #e2e8f0;
+
+  /* Texto de valores fuera de rango (contraste AA en cada tema) */
+  --color-danger-text: #dc2626;
 
   /* Variables mapeadas */
   --color-background: var(--color-bg-base);
@@ -127,6 +130,7 @@
     --color-brand-hover: #06b6d4;
     --color-brand-active: #0891b2;
     --color-border-base: #334155;
+    --color-danger-text: #f87171;
     
     --color-background: var(--color-bg-base);
     --color-surface: var(--color-bg-surface);
@@ -165,6 +169,7 @@
     --color-brand-hover: #06b6d4;
     --color-brand-active: #0891b2;
     --color-border-base: #334155;
+    --color-danger-text: #f87171;
     
     --color-background: #0f172a;
     --color-surface: #1e293b;
@@ -193,17 +198,18 @@
     --color-sem-success: #10b981;
     --color-sem-error: #ef4444;
     --color-sem-warning: #f59e0b;
-    --color-brand-primary: #0891b2;
-    --color-brand-hover: #0e7490;
-    --color-brand-active: #155e75;
+    --color-brand-primary: #0e7490;
+    --color-brand-hover: #155e75;
+    --color-brand-active: #164e63;
     --color-border-base: #e2e8f0;
+    --color-danger-text: #dc2626;
     
     --color-background: #f8fafc;
     --color-surface: #ffffff;
     --color-text: #0f172a;
     --color-text-secondary: #64748b;
-    --color-primary: #0891b2;
-    --color-primary-hover: #0e7490;
+    --color-primary: #0e7490;
+    --color-primary-hover: #155e75;
     --color-success: #10b981;
     --color-error: #ef4444;
     --color-warning: #f59e0b;
@@ -258,28 +264,6 @@ h4 { font-size: var(--font-size-xl); }
   border-radius: var(--radius-lg); margin-bottom: var(--space-24);
   position: relative; box-shadow: var(--shadow-sm);
 }
-.header-inner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-
-.header-left,
-.header-right {
-    flex: 0 0 48px;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-}
-
-.header-left {
-    justify-content: flex-start;
-}
-
-.header-center {
-    flex: 1;
-    text-align: center;
-}
 .app-title { margin-bottom: var(--space-8); font-size: var(--font-size-3xl); }
 .app-subtitle { color: var(--color-text-secondary); margin: 0; font-size: var(--font-size-base); }
 
@@ -298,7 +282,7 @@ h4 { font-size: var(--font-size-xl); }
   position: sticky; top: 0; z-index: 50; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   scrollbar-width: thin; scroll-behavior: smooth;
 }
-.tabs::-webkit-scrollbar { height: 5px; background: transparent; }
+.tabs::-webkit-scrollbar { height: 8px; background: transparent; }
 .tabs::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 8px; }
 
 .tab-button {
@@ -325,7 +309,7 @@ h4 { font-size: var(--font-size-xl); }
 
 .form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-16); }
 .form-grid-3col { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-16); }
-@media (min-width: 769px) { .span-2 { grid-column: span 2; } .span-3 { grid-column: span 3; } .span-4 { grid-column: 1 / -1; } }
+@media (min-width: 769px) { .span-2 { grid-column: span 2; } }
 
 .form-group { display: flex; flex-direction: column; margin-bottom: var(--space-16); }
 .form-label { font-weight: var(--font-weight-medium); margin-bottom: var(--space-8); color: var(--color-text); font-size: var(--font-size-sm); }
@@ -361,32 +345,21 @@ input.form-control.campo-error, select.form-control.campo-error, textarea.form-c
    ========================================================================== */
 form textarea.form-control {
     width: 100%;
-    height: 42px;
     min-height: 42px;
+    max-height: 240px;
     box-sizing: border-box; 
     
-    overflow: hidden;
-    resize: none;
-    
-    /* Comportamiento estándar y robusto: Truncar a 1 línea sin perder el centro */
+    /* Texto completo visible: ajusta la altura con el contenido (ver autoajustarTextarea en scripts.js) */
+    overflow-y: auto;
+    resize: vertical;
     line-height: 1.5;
     padding: 10px 12px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 form textarea.form-control:focus {
-    height: 150px;
-    min-height: 150px;
-    
-    white-space: normal;
-    word-break: normal; 
-    
-    overflow-y: auto;
-    overflow-x: hidden;
     box-shadow: 0 4px 15px rgba(0,0,0,0.15);
-    z-index: 10;
-    position: relative;
 }
 
 /* Campos especiales (Spinners y Edad) */
@@ -412,9 +385,6 @@ input#edad_calculada, input.input-bloqueado { background-color: #f1f5f9; color: 
 
 .btn:active { transform: scale(0.96); }
 .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--color-focus-ring); }
-
-.btn--primary { background: var(--color-primary); color: var(--color-btn-primary-text); }
-.btn--primary:hover { background: var(--color-primary-hover); }
 
 /* Caja de Botón Principal */
 .zona-botones-principales {
@@ -484,16 +454,6 @@ input#edad_calculada, input.input-bloqueado { background-color: #f1f5f9; color: 
 
 .export-options #copyClipboardButton { background-color: var(--color-primary); color: var(--color-btn-primary-text); opacity: 1; }
 .export-options #copyClipboardButton:hover { background-color: var(--color-primary-hover); }
-
-.btn-theme-footer { 
-  background: transparent; border: 1px solid var(--color-border); 
-  color: var(--color-text-secondary); padding: 6px 14px; 
-  border-radius: 20px; font-size: 11px; font-weight: 500; 
-  display: inline-flex; align-items: center; gap: 8px; 
-  transition: all 0.2s ease; font-family: var(--font-family-base); 
-}
-.btn-theme-footer:hover { background: var(--color-surface); border-color: var(--color-primary); color: var(--color-primary); transform: translateY(-1px); box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
-.btn-theme-footer i { font-size: 12px; }
 
 /* En pantallas muy pequeñas (iPhone SE, Xiaomi Entry) */
 @media (max-width: 380px) {
@@ -674,6 +634,7 @@ details.export-details > summary.export-summary:hover { background: var(--color-
   background: var(--color-primary); color: var(--color-btn-primary-text);
   padding: var(--space-8) var(--space-12); border-radius: var(--radius-full);
   font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); z-index: 1000; box-shadow: var(--shadow-md);
+  pointer-events: none; /* Nunca bloquea toques sobre el contenido que tapa */
 }
 
 .hidden { display: none !important; }
@@ -747,11 +708,6 @@ summary:focus:not(:focus-visible) { outline: none; }
     margin: 0;
 }
 
-.footer-creditos {
-    font-size: 0.78rem;
-    color: var(--color-text-secondary); margin: 0;
-}
-
 /* Acciones: Contacto + Instalar */
 .footer-acciones {
     display: flex; justify-content: center;
@@ -781,9 +737,6 @@ summary:focus:not(:focus-visible) { outline: none; }
 }
 
 /* Copyright */
-.footer-comunidad {
-    font-size: 0.75rem; color: var(--color-text-secondary); margin: 0;
-}
 .footer-copyright {
     font-size: 0.72rem;
     color: var(--color-text-secondary);
@@ -850,7 +803,7 @@ summary:focus:not(:focus-visible) { outline: none; }
 .tab-error {
     background-color: rgba(239, 68, 68, 0.05) !important;
     border-bottom-color: var(--color-error) !important;
-    color: var(--color-error) !important;
+    color: var(--color-danger-text) !important;
     transition: all 0.3s ease;
 }
 [data-color-scheme="dark"] .tab-error {
@@ -926,11 +879,23 @@ textarea.form-control.campo-error {
     padding-right: var(--space-12) !important;
 }
 /* Aviso: el formulario cambió después de calcular */
-.aviso-obsoleto {
+.aviso-obsoleto, .aviso-calculo {
     background: #fef3c7; color: #854d0e; border: 1px solid #f59e0b;
     padding: 10px 14px; border-radius: var(--radius-base); font-size: 14px; margin-bottom: var(--space-16);
 }
-[data-color-scheme="dark"] .aviso-obsoleto { background: rgba(245, 158, 11, 0.15); color: #fcd34d; }
+[data-color-scheme="dark"] .aviso-obsoleto, [data-color-scheme="dark"] .aviso-calculo { background: rgba(245, 158, 11, 0.15); color: #fcd34d; }
+
+/* Rango de normalidad bajo el valor de cada tarjeta de resultado */
+.result-range { margin-top: 4px; font-size: 12px; color: var(--color-text-secondary); }
+.result-range.fuera { color: var(--color-danger-text); font-weight: 600; }
+
+/* Dispositivos táctiles: objetivos de al menos 44 px */
+@media (pointer: coarse) {
+    .btn, .export-btn, .export-btn-primary, details.export-details > summary.export-summary,
+    .btn-install-app, .fecha-wrapper .btn-hoy { min-height: 44px; }
+    .btn-install-app { padding: 8px 16px; }
+    .bibliography-summary { min-height: 44px; }
+}
 
 /* ============================================
    14. IMPRESIÓN / EXPORTACIÓN PDF
@@ -943,8 +908,7 @@ textarea.form-control.campo-error {
   .app-footer,
   .field-count,
   #test-mode-banner,
-  #btn-install-pwa,
-  .footer-theme-toggle {
+  #btn-install-pwa {
     display: none !important;
   }
 
@@ -1060,35 +1024,10 @@ input[type="number"] {
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
     }
-
-    .btn.loading::after {
-        animation: none !important;
-    }
 }
 /* ================================================
    THEME TOGGLE — HEADER
    ================================================ */
-.header-inner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-
-.header-left,
-.header-right {
-    flex: 0 0 48px;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-}
-
-.header-left { justify-content: flex-start; }
-
-.header-center {
-    flex: 1;
-    text-align: center;
-}
-
 .theme-pill-btn {
     position: absolute;
     top: 10px;
@@ -1100,6 +1039,13 @@ input[type="number"] {
     cursor: pointer;
     border-radius: 9999px;
     outline: none;
+}
+
+/* Área táctil ampliada (≥44 px) sin cambiar el tamaño visible del interruptor */
+.theme-pill-btn::before {
+    content: '';
+    position: absolute;
+    inset: -14px -10px;
 }
 
 
@@ -1205,9 +1151,6 @@ input[type="number"] {
 
 /* Tamaños en PC */
 @media (min-width: 640px) {
-    .header-left,
-    .header-right { flex: 0 0 60px; }
-
     .theme-pill-track {
         width: 46px;
         height: 24px;

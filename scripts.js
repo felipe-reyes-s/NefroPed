@@ -1,8 +1,8 @@
-import { parseFecha, calcularEdadDesdeFechas, evaluarRango, performMedicalCalculations, obryckiLMS, zScoreToPercentile } from './math-engine.js';
+import { parseFecha, calcularEdadDesdeFechas, evaluarRango, performMedicalCalculations, motivosEgfrNoCalculado, obryckiLMS, zScoreToPercentile } from './math-engine.js';
 import { PARAMETROS, SECCIONES, TAB_FIELDS, APP_VERSION, APP_YEAR } from './constants.js';
 import { exportToPDF } from './pdf-export.js';
 import { generateReport, exportToWord, printReport, copyToClipboard } from './report-generator.js';
-import { getEl } from './utils.js';
+import { getEl, escapeHTML } from './utils.js';
 
 // ======================================================================================
 // 1. REGISTRO DEL SERVICE WORKER CON GESTIÓN AVANZADA DE ACTUALIZACIONES (PWA)
@@ -78,6 +78,7 @@ const AppState = {
     edadTotalMeses: null,
     snapshot: null, // Foto del último cálculo: datos, edad y opciones de ecografía
     resultadosObsoletos: false, // true si el formulario cambió después de calcular
+    calculando: false, // true mientras hay un cálculo en curso
     valoresFueraRango: [],
     ecografiaReportText: "",
     reportPlainText: ""
@@ -86,6 +87,10 @@ const AppState = {
 const SESSION_STORAGE_KEY = 'calcRenalDataTemporales_v2';
 const LEGACY_SESSION_STORAGE_KEY = 'calcRenalDataTemporales';
 const THEME_STORAGE_KEY = 'themePref';
+
+// Únicos campos que se marcan como error si faltan: sin ellos no hay edad ni ajuste por superficie/peso
+const CAMPOS_ESENCIALES = ['sexo', 'fecha_nacimiento', 'fecha_analitica', 'peso_kg', 'talla_cm'];
+const CAMPOS_TECLADO_DECIMAL = ['peso_kg', 'talla_cm', 'ph_plasma', 'pco2_mmhg', 'hco3_mmol_l', 'densidad', 'ph_orina', 'osmolalidad_orina_mosm_kg'];
 // ────────────────────────────────────────────────────────────────────────────
 
 
@@ -447,17 +452,16 @@ function configureNumericValidation() {
         const input = getEl(fieldId);
         if (input) {
             input.type = 'text';
-            input.setAttribute('inputmode', 'text');
+            // Teclado decimal en los campos que nunca llevan "<" ni "-"; el resto necesita el teclado completo
+            input.setAttribute('inputmode', CAMPOS_TECLADO_DECIMAL.includes(fieldId) ? 'decimal' : 'text');
             input.setAttribute('pattern', '[0-9.,\\-<>]*');
             input.addEventListener('input', function(e) {
                 let value = e.target.value.replace(/\./g, ',');
-                value = (fieldId === 'exceso_bases_mmol_l') ? value.replace(/[^0-9,\-<>]/g, '') : value.replace(/[^0-9,<>]/g, '');
+                value = (fieldId === 'exceso_bases_mmol_l') ? value.replace(/[^0-9,\-<>]/g, '').replace(/(?!^)-/g, '') : value.replace(/[^0-9,<>]/g, '');
 
                 const parts = value.split(',');
                 if (parts.length > 2) value = parts[0] + ',' + parts.slice(1).join('');
                 if (parts.length === 2 && parts[1].length > 2) value = parts[0] + ',' + parts[1].substring(0, 2);
-
-                if (fieldId !== 'exceso_bases_mmol_l' && value.includes('-')) value = value.replace('-', '');
 
                 e.target.value = value;
             });
@@ -482,21 +486,7 @@ function verifyFieldsExist() {
 function setupTabNavigation() {
     document.querySelectorAll('.tab-button').forEach((btn, i, allBtns) => {
         btn.addEventListener('click', function() { 
-            // 1. Cambiamos de pestaña
             switchTab(this.getAttribute('data-tab'), this); 
-            
-            // 2. Comprobamos si necesitamos hacer scroll (para móviles)
-            const container = btn.closest('.tabs') || btn.closest('.nav-tabs');
-            if (container && (container.scrollWidth > container.clientWidth)) {
-                const btnRect = btn.getBoundingClientRect();
-                const contRect = container.getBoundingClientRect();
-                if ((btnRect.right >= contRect.right - 8) && (i < allBtns.length - 1)) {
-                    container.scrollTo({ left: container.scrollWidth, behavior: 'smooth' });
-                }
-                if ((btnRect.left <= contRect.left + 8) && (i > 0)) {
-                    container.scrollTo({ left: 0, behavior: 'smooth' });
-                }
-            }
         });
 
         // Evento para accesibilidad por teclado (Flechas) según WCAG
@@ -527,31 +517,43 @@ function switchTab(tabId, buttonElement) {
     });
     
     const targetTab = getEl(tabId);
-    if (targetTab) targetTab.classList.add('active');
+    if (targetTab) {
+        targetTab.classList.add('active');
+        targetTab.querySelectorAll('textarea').forEach(autoajustarTextarea); // Hidden: no se pudo medir antes
+    }
     
     // Encendemos la pestaña clickeada visualmente y para los lectores de pantalla
     if (buttonElement) {
         buttonElement.classList.add('active');
         buttonElement.setAttribute('aria-selected', 'true'); // NUEVO: Encender ARIA
         buttonElement.setAttribute('tabindex', '0'); // NUEVO: Roving tabindex (activa)
+
+        // Centra la pestaña activa si la barra tiene scroll horizontal (móvil/tablet)
+        const contenedor = buttonElement.closest('.tabs');
+        if (contenedor && contenedor.scrollWidth > contenedor.clientWidth) {
+            const izquierda = buttonElement.offsetLeft - (contenedor.clientWidth - buttonElement.offsetWidth) / 2;
+            contenedor.scrollTo({ left: Math.max(0, izquierda), behavior: 'smooth' });
+        }
     }
+}
+
+// Ajusta la altura al contenido para que el texto libre se vea completo (máx. 240 px, luego scroll interno)
+function autoajustarTextarea(el) {
+    if (!el || el.offsetParent === null) return; // Oculto (pestaña inactiva): se ajustará al mostrarse
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight + 2, 240) + 'px';
 }
 
 function actualizarMarcadoresEnTiempoReal() {
     if (!AppState.primeraValidacion) return;
 
-    // 1. Validar dinámicamente usando la lista real de campos extraída del formulario
+    // 1. Solo los datos esenciales se marcan como error si faltan; el resto de campos son opcionales
     fieldIds.forEach(campoId => {
         const campo = getEl(campoId);
-        if (campo && !campo.disabled) {
-            if (!campo.value || campo.value.trim() === '') {
-                campo.classList.add('campo-error');
-            } else {
-                campo.classList.remove('campo-error');
-            }
-        } else if (campo && campo.disabled) {
-            campo.classList.remove('campo-error');
-        }
+        if (!campo) return;
+        const falta = CAMPOS_ESENCIALES.includes(campoId) && !campo.disabled && (!campo.value || campo.value.trim() === '');
+        campo.classList.toggle('campo-error', falta);
+        if (falta) campo.setAttribute('aria-invalid', 'true'); else campo.removeAttribute('aria-invalid');
     });
 
     // 2. Colorear pestañas automáticamente si contienen algún campo con error en su interior
@@ -571,6 +573,7 @@ function setupFormEvents() {
         if (input) {
             input.addEventListener('input', (e) => { 
                 updateFieldCounter(); 
+                if (e.target.tagName === 'TEXTAREA') autoajustarTextarea(e.target);
                 
                 clearTimeout(debounceTimer);
                 debounceTimer = setTimeout(() => {
@@ -757,8 +760,8 @@ function validarTodosCampos() {
     
     fieldIds.forEach(campoId => {
         const campo = getEl(campoId);
-        // Omitir validación de campos bloqueados
-        if (campo && !campo.disabled && (!campo.value || campo.value.trim() === '')) { 
+        // Solo se avisa de los datos esenciales; omitir campos bloqueados
+        if (campo && CAMPOS_ESENCIALES.includes(campoId) && !campo.disabled && (!campo.value || campo.value.trim() === '')) { 
             camposVacios.push(campoId); 
         }
     });
@@ -875,7 +878,7 @@ function calculateResults() {
                 listaVaciosHTML += `<li style="margin-bottom: 5px;"><strong>${nombreCampo}</strong></li>`;
             });
             listaVaciosHTML += '</ul>';
-            htmlMsg += `Se han detectado <strong>campos en blanco</strong> que limitarán los cálculos:<br>${listaVaciosHTML}`;
+            htmlMsg += `Faltan <strong>datos básicos</strong> que limitarán los cálculos:<br>${listaVaciosHTML}`;
         }
 
         if (camposConSimbolos.length > 0) {
@@ -899,7 +902,7 @@ function calculateResults() {
             title: 'Aviso de datos',
             html: htmlMsg,
             showCancelButton: true,
-            confirmButtonColor: '#0891b2', 
+            confirmButtonColor: '#0e7490', 
             cancelButtonColor: '#ef4444', 
             confirmButtonText: 'Sí, continuar',
             cancelButtonText: 'No, rellenar antes',
@@ -922,13 +925,35 @@ function calculateResults() {
 // =========================================================
 // EL PINTOR (ORQUESTADOR): Interfaz de Usuario
 // =========================================================
+function restaurarBotonCalcular(calcButton) {
+    AppState.calculando = false;
+    calcButton.disabled = false;
+    calcButton.classList.remove('loading');
+    calcButton.innerHTML = 'Calcular Resultados <i class="fas fa-calculator" style="margin-left: 8px;"></i>';
+}
+
+// Si algo falla a medias no se deja un informe mezclado: se descarta el cálculo y se avisa
+function fallarCalculo(error, calcButton) {
+    console.error('Error en los cálculos:', error);
+    AppState.calculatedResults = {};
+    AppState.snapshot = null;
+    AppState.resultadosObsoletos = false;
+    actualizarAvisoObsoleto();
+    getEl('reportSection')?.classList.add('hidden');
+    restaurarBotonCalcular(calcButton);
+    Swal.fire({ icon: 'error', title: 'Error', text: 'Se produjo un error al realizar los cálculos. Revisa los datos e inténtalo de nuevo.', confirmButtonColor: '#dc3545' });
+}
+
 function executeCalculations() {
+    if (AppState.calculando) return; // Evita cálculos encadenados por doble clic
     calcularEdad(); // La edad parte siempre de las fechas del formulario en este instante
     const data = getFormData();
     AppState.valoresFueraRango = [];
 
     const calcButton = document.querySelector('.btn-calcular');
     
+    AppState.calculando = true;
+    calcButton.disabled = true;
     calcButton.classList.add('loading');
     calcButton.innerHTML = 'Calculando... <i class="fas fa-spinner fa-spin" style="margin-left: 8px;"></i>';
 
@@ -948,19 +973,23 @@ function executeCalculations() {
         actualizarAvisoObsoleto();
 
         setTimeout(() => {
-            displayResults();
-            setTimeout(() => { generateReport(AppState, data); }, 100);
-            
-            calcButton.classList.remove('loading');
-            calcButton.innerHTML = 'Calcular Resultados <i class="fas fa-calculator" style="margin-left: 8px;"></i>';
+            try {
+                displayResults();
+            } catch (error) {
+                return fallarCalculo(error, calcButton);
+            }
+            setTimeout(() => {
+                try {
+                    generateReport(AppState, data);
+                    restaurarBotonCalcular(calcButton);
+                } catch (error) {
+                    fallarCalculo(error, calcButton);
+                }
+            }, 100);
         }, 800);
 
     } catch (error) {
-        console.error('Error en los cálculos:', error);
-        Swal.fire({ icon: 'error', title: 'Error', text: 'Se produjo un error al realizar los cálculos.', confirmButtonColor: '#dc3545' });
-        
-        calcButton.classList.remove('loading'); 
-        calcButton.innerHTML = 'Calcular Resultados <i class="fas fa-calculator" style="margin-left: 8px;"></i>';
+        fallarCalculo(error, calcButton);
     }
 }
 
@@ -1003,6 +1032,12 @@ function displayResults() {
         ? `<div class="aviso-sin-edad" role="alert" style="grid-column: 1 / -1; background: #fef3c7; color: #854d0e; border: 1px solid #f59e0b; padding: 10px 14px; border-radius: 8px; font-size: 14px;"><strong>Edad desconocida:</strong> sin fecha de nacimiento y de analítica válidas no se han calculado los eGFR ni se han evaluado los rangos dependientes de la edad.</div>`
         : "";
 
+    const motivosEgfr = motivosEgfrNoCalculado(snap.data);
+    if (motivosEgfr.length > 0) {
+        htmlFinal += `<div class="aviso-calculo" style="grid-column: 1 / -1;"><strong>eGFR:</strong><ul style="margin: 4px 0 0; padding-left: 20px;">${motivosEgfr.map(m => `<li>${escapeHTML(m)}</li>`).join('')}</ul></div>`;
+    }
+
+    let totalResultados = 0;
     SECCIONES.forEach(cat => {
     let itemsHTML = '';
     cat.keys.forEach(key => {
@@ -1015,18 +1050,27 @@ function displayResults() {
                 let numValue = key === 'densidad' ? parseFloat(valor).toFixed(0) : (typeof valor === 'number' ? valor.toFixed(2) : '0.00');
                 
                 let colorStyle = 'color: var(--color-primary) !important; font-weight: bold;';
+                let valorHTML = escapeHTML(numValue);
+                let rangoHTML = '';
                 if (key !== "superficiecorporal" && key !== "imc") {
                     const evaluacion = evaluarRango(key, valor, edad, edadMeses);
                     if (!evaluacion.enRango) {
-                        colorStyle = 'color: #dc2626 !important; font-weight: bold;';
-                        numValue = '*' + numValue;
+                        colorStyle = 'color: var(--color-danger-text) !important; font-weight: bold;';
+                        // El asterisco es solo visual; los lectores de pantalla reciben el texto equivalente
+                        valorHTML = `<span aria-hidden="true">*</span>${valorHTML}<span class="sr-only"> (fuera de rango)</span>`;
+                    }
+                    if (evaluacion.rangoTexto) {
+                        const direccion = evaluacion.enRango ? '' : `${evaluacion.tipo === 'alto' ? 'Alto' : 'Bajo'} · `;
+                        rangoHTML = `<div class="result-range${evaluacion.enRango ? '' : ' fuera'}">${direccion}VN ${escapeHTML(evaluacion.rangoTexto)}</div>`;
                     }
                 }
+                totalResultados++;
                 
                 itemsHTML += `
-                    <div class="result-item" id="resultado-${key}">
+                    <div class="result-item" id="resultado-${SECCIONES.indexOf(cat)}-${key}">
                         <div class="result-label">${label}</div>
-                        <div class="result-value" style="${colorStyle}">${numValue}</div>
+                        <div class="result-value" style="${colorStyle}">${valorHTML}</div>
+                        ${rangoHTML}
                     </div>`;
             }
         });
@@ -1034,7 +1078,6 @@ function displayResults() {
         if (itemsHTML !== "") {
             htmlFinal += `
                 <div style="margin-top: 24px;">
-                    <h4 style="margin-bottom: 12px; color: var(--color-primary); border-bottom: 2px solid var(--color-bg-1); padding-bottom: 6px; font-size: 15px; font-weight: 600;">
                     <h4 style="margin-bottom: 12px; color: var(--color-primary); border-bottom: 2px solid var(--color-bg-1); padding-bottom: 6px; font-size: 15px; font-weight: 600; text-decoration: underline;">
                         ${cat.titulo}
                     </h4>
@@ -1050,7 +1093,6 @@ function displayResults() {
     if (tarjetaEcografia !== "") {
         htmlFinal += `
             <div style="margin-top: 24px;">
-                <h4 style="margin-bottom: 12px; color: var(--color-primary); border-bottom: 2px solid var(--color-bg-1); padding-bottom: 6px; font-size: 15px; font-weight: 600;">
                 <h4 style="margin-bottom: 12px; color: var(--color-primary); border-bottom: 2px solid var(--color-bg-1); padding-bottom: 6px; font-size: 15px; font-weight: 600; text-decoration: underline;">
                     Ecografía Renal
                 </h4>
@@ -1063,6 +1105,13 @@ function displayResults() {
 
     resultsGrid.innerHTML = DOMPurify.sanitize(htmlFinal);
     getEl('results').classList.remove('hidden');
+
+    // Resumen para lectores de pantalla (en vez de releer toda la rejilla de resultados)
+    const estado = getEl('estado-calculo');
+    if (estado) {
+        estado.textContent = '';
+        setTimeout(() => { estado.textContent = `Cálculo completado: ${totalResultados} resultados, ${AppState.valoresFueraRango.length} fuera de rango.`; }, 100);
+    }
 }
 
 // ===============================================
@@ -1104,7 +1153,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isIOS()) {
             Swal.fire({
                 title: 'Instalar en iPhone',
-                html: '<div style="font-size: 15px; text-align: left; line-height: 1.6;">Para añadir esta calculadora a tu móvil:<br><br><b>1.</b> Toca el botón <b>Compartir</b> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0891b2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: text-bottom; margin: 0 2px;"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg> en la barra inferior de Safari.<br><b>2.</b> Selecciona <b>"Añadir a la pantalla de inicio"</b> <i class="fas fa-plus-square" style="font-size: 18px; color: #0891b2; vertical-align: text-bottom; margin: 0 2px;"></i>.</div>',                confirmButtonColor: '#0891b2',
+                html: '<div style="font-size: 15px; text-align: left; line-height: 1.6;">Para añadir esta calculadora a tu móvil:<br><br><b>1.</b> Toca el botón <b>Compartir</b> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0891b2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: text-bottom; margin: 0 2px;"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg> en la barra inferior de Safari.<br><b>2.</b> Selecciona <b>"Añadir a la pantalla de inicio"</b> <i class="fas fa-plus-square" style="font-size: 18px; color: #0891b2; vertical-align: text-bottom; margin: 0 2px;"></i>.</div>',                confirmButtonColor: '#0e7490',
                 background: document.documentElement.getAttribute('data-color-scheme') === 'dark' ? '#1e293b' : '#fff',
                 color: document.documentElement.getAttribute('data-color-scheme') === 'dark' ? '#f1f5f9' : '#0f172a'
             });

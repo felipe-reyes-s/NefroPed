@@ -583,6 +583,11 @@ export function printReport(AppState, rawData) {
     const blob = new Blob([htmlContent], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
     const pw = window.open(url, '_blank');
+    if (!pw) {
+        URL.revokeObjectURL(url);
+        window.Swal.fire({ icon: 'warning', title: 'Ventana bloqueada', text: 'El navegador ha bloqueado la ventana de impresión. Permite las ventanas emergentes para este sitio o usa la opción de PDF.' });
+        return;
+    }
     setTimeout(() => {
         pw.print();
         URL.revokeObjectURL(url);

@@ -41,6 +41,10 @@ Al ser una aplicación 100% estática (Client-side), no requiere de bases de dat
 4. Abre `http://localhost:8000` en tu navegador.
 *(Nota: El Service Worker para la funcionalidad offline requiere ejecutarse bajo HTTPS o en localhost).*
 
+## 🧪 Pruebas
+
+Las pruebas de las fórmulas y de la lógica de edad (`math-engine.js`) no necesitan instalar nada: con el servidor local del paso anterior, abre `http://localhost:8000/tests/tests.html`. La página muestra cuántas pruebas pasan y, si alguna falla, cuál y por qué. Conviene ejecutarlas tras cualquier cambio en fórmulas, rangos o cálculo de la edad.
+
 ## 👨‍⚕️ Autores y Dirección
 
 * **Dirección Médica e Idea Original:** Dra. Ana María Ortega Morales (FEA Pediatría en HUSC Granada).

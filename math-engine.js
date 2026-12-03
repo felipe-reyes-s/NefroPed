@@ -225,6 +225,28 @@ export function performMedicalCalculations(data) {
 }
 
 /**
+ * Explica por qué no se ha calculado algún eGFR esperable (datos que faltan o edad fuera de rango).
+ * Solo informa: no altera ningún cálculo. La falta de edad se avisa aparte.
+ */
+export function motivosEgfrNoCalculado(data) {
+    const edad = calcularEdadDesdeFechas(data.fecha_nacimiento, data.fecha_analitica);
+    if (!edad.ok) return [];
+    const edadExacta = edad.anios + edad.meses / 12;
+    const hayCr = data.creatinina_enz_mg_dl > 0;
+    const hayCist = data.cistatina_c_mg_l > 0;
+    const hayTalla = data.talla_cm > 0;
+
+    if (edadExacta > 25) return ['Paciente mayor de 25 años: las fórmulas eGFR de esta calculadora (Schwartz, CKiD U25, EKFC) solo cubren hasta los 25 años.'];
+    if (!hayCr && !hayCist) return ['No se ha introducido creatinina ni cistatina C: no se calcula ningún eGFR.'];
+
+    const motivos = [];
+    if (hayCr && !hayTalla) motivos.push('Falta la talla: no se calculan Schwartz ni CKiD U25 con creatinina.');
+    if (edadExacta < 2) motivos.push('EKFC solo se calcula a partir de los 2 años.');
+    if (edadExacta >= 16 && hayCr && hayTalla) motivos.push('Schwartz Bedside solo se calcula hasta los 16 años.');
+    return motivos;
+}
+
+/**
  * Tablas L, M, S de Obrycki para percentiles de longitud renal ecográfica.
  * Implementa la transformación matemática Box-Cox para distribuciones asimétricas.
  * 📚 Fuente: Obrycki et al. (2017) - DOI: 10.1007/s00467-016-3507-6

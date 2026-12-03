@@ -1,11 +1,14 @@
 // Arquitectura Buildless: Incrementar manualmente este número de versión.
 // El cambio de bytes en este archivo fuerza al navegador a actualizar la caché PWA.
-const CACHE_NAME = 'nefroped-v41'; 
+const CACHE_NAME = 'nefroped-v44'; 
 
 
 const urlsToCache = [
   './',
   './index.html',
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png',
   './styles.css',
   './scripts.js',
   './utils.js',

@@ -16,8 +16,10 @@ export function exportToPDF(AppState, rawData = {}) {
             // Construimos R con todos los datos puros y calculados
             const R = Object.assign({}, rawData, AppState.calculatedResults);
             
-            const edad = AppState.edadEnAños || 0;
-            const edadM = AppState.edadEnMeses || 0;
+            const edadInf = AppState.snapshot ?? AppState; // edad del momento del cálculo
+            const edad = edadInf.edadEnAños;
+            const edadM = edadInf.edadEnMeses;
+            const edadTxt = edad === null ? 'no disponible' : `${edad} años ${edadM} meses`;
             
             const margin = 14, pageW = 210, pageH = 297;
             const maxW = pageW - margin * 2;
@@ -47,7 +49,7 @@ export function exportToPDF(AppState, rawData = {}) {
             doc.setFont('helvetica','bold'); doc.setFontSize(7.5); doc.setTextColor(...PDF_PALETTE.TEAL);
             doc.text('DATOS DEL PACIENTE', margin+3, y+5.5);
             doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(...PDF_PALETTE.DARK);
-            doc.text(`F. Nacimiento: ${get('fecha_nacimiento')}   F. Analítica: ${get('fecha_analitica')}   Edad: ${edad} años ${edadM} meses`, margin+3, y+12);
+            doc.text(`F. Nacimiento: ${get('fecha_nacimiento')}   F. Analítica: ${get('fecha_analitica')}   Edad: ${edadTxt}`, margin+3, y+12);
             doc.text(`Sexo: ${sexoStr}   Peso: ${get('peso_kg')} kg   Talla: ${get('talla_cm')} cm`, margin+3, y+18);
             y += 25;
 

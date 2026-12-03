@@ -925,6 +925,13 @@ textarea.form-control.campo-error {
     background-image: none !important;
     padding-right: var(--space-12) !important;
 }
+/* Aviso: el formulario cambió después de calcular */
+.aviso-obsoleto {
+    background: #fef3c7; color: #854d0e; border: 1px solid #f59e0b;
+    padding: 10px 14px; border-radius: var(--radius-base); font-size: 14px; margin-bottom: var(--space-16);
+}
+[data-color-scheme="dark"] .aviso-obsoleto { background: rgba(245, 158, 11, 0.15); color: #fcd34d; }
+
 /* ============================================
    14. IMPRESIÓN / EXPORTACIÓN PDF
    ============================================ */

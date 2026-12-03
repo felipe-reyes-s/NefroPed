@@ -7,8 +7,44 @@ export function parseFecha(str) {
     return fecha;
 }
 
+/**
+ * Fuente única de la edad del paciente: se calcula siempre a partir de las fechas.
+ * Devuelve { ok: true, anios, meses, totalMeses, dias } o { ok: false, motivo }
+ * con motivo = 'incompleta' | 'inexistente' | 'futura' | 'invalida'.
+ * Nacimiento y analítica el mismo día es válido (0 días de vida).
+ */
+export function calcularEdadDesdeFechas(strNac, strAnal, hoy = new Date()) {
+    if (!strNac || !strAnal) return { ok: false, motivo: 'incompleta' };
+    const nacimiento = parseFecha(strNac);
+    const analitica  = parseFecha(strAnal);
+    if (!nacimiento || !analitica) return { ok: false, motivo: 'inexistente' };
+
+    const hoy0 = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+    if (nacimiento > hoy0 || analitica > hoy0) return { ok: false, motivo: 'futura' };
+    if (nacimiento > analitica) return { ok: false, motivo: 'invalida' };
+
+    let anios  = analitica.getFullYear() - nacimiento.getFullYear();
+    let meses  = analitica.getMonth() - nacimiento.getMonth();
+    if (analitica.getDate() < nacimiento.getDate()) meses--;
+    if (meses < 0) { anios--; meses += 12; }
+
+    // Diferencia en UTC para que los cambios de hora (DST) no desplacen el día de vida
+    const dias = Math.round((Date.UTC(analitica.getFullYear(), analitica.getMonth(), analitica.getDate())
+                           - Date.UTC(nacimiento.getFullYear(), nacimiento.getMonth(), nacimiento.getDate())) / 86400000);
+
+    return { ok: true, anios, meses, totalMeses: anios * 12 + meses, dias };
+}
+
+// Parámetros cuyo rango de normalidad depende de la edad: sin edad no se evalúan
+const PARAMS_DEPENDIENTES_EDAD = new Set([
+    'vpercent', 'schwartz_neo', 'schwartz_lact', 'bokenkamp', 'efau', 'cacr', 'rtp',
+    'mgcr', 'pcr', 'aucr', 'oxalatocr', 'protcr'
+]);
+
 export function evaluarRango(parametro, valor, edad, edadMeses) {
     if (valor === null || valor === undefined || valor === 0) return { enRango: true };
+    const edadConocida = Number.isFinite(edad) && Number.isFinite(edadMeses);
+    if (!edadConocida && PARAMS_DEPENDIENTES_EDAD.has(parametro)) return { enRango: true, sinEdad: true };
     const edadTotalMeses = (edad * 12) + edadMeses;
     let rangoMin, rangoMax, rangoTexto = '', esRangoValido = true;
     
@@ -73,14 +109,14 @@ export function evaluarRango(parametro, valor, edad, edadMeses) {
  * - EKFC (Pottel et al., 2021): European Kidney Function Consortium. DOI: 10.7326/M20-4366
  * - Bökenkamp (1998): Estimación basada en Cistatina C. DOI: 10.1007/s004670050419
  * 
+ * La edad se deriva de las fechas del propio `data`; sin fechas válidas no se calcula ningún eGFR.
  * @param {Object} data - Diccionario con los inputs crudos del paciente.
- * @param {number} edadAnos - Edad en años cronológicos.
- * @param {number} edadMeses - Restante de meses.
  */
-export function performMedicalCalculations(data, edadAnos, edadMeses) {
+export function performMedicalCalculations(data) {
     const superficieCorporal = Math.sqrt(data.peso_kg * data.talla_cm / 3600);
     const imc = data.peso_kg > 0 && data.talla_cm > 0 ? data.peso_kg / Math.pow(data.talla_cm / 100, 2) : 0;
-    const edadExacta = edadAnos + (edadMeses / 12);
+    const edad = calcularEdadDesdeFechas(data.fecha_nacimiento, data.fecha_analitica);
+    const edadExacta = edad.ok ? edad.anios + (edad.meses / 12) : 0;
     const talla_m = data.talla_cm / 100;
 
     const talla = data.talla_cm;
@@ -88,20 +124,15 @@ export function performMedicalCalculations(data, edadAnos, edadMeses) {
     const cistC = data.cistatina_c_mg_l;
     const sexo = data.sexo;
 
-    let diasVida = 0;
-    const fechaNacObj  = parseFecha(data.fecha_nacimiento);
-    const fechaAnalObj = parseFecha(data.fecha_analitica);
-    if (fechaNacObj && fechaAnalObj) {
-        diasVida = Math.floor((fechaAnalObj.getTime() - fechaNacObj.getTime()) / (1000 * 3600 * 24));
-    }
-
     let schwartz_neo = 0, schwartz_lact = 0, schwartz_bedside = 0, bokenkamp = 0, ekfc_cr = 0, ekfc_cistc = 0;
     let ckid_u25_cr = 0, ckid_u25_cistc = 0, ckid_u25_combinado = 0;
 
-    if (diasVida >= 0 && diasVida <= 28) {
+    if (!edad.ok) {
+        // Sin edad válida no se puede elegir la fórmula adecuada: no se calcula ningún eGFR
+    } else if (edad.dias <= 28) {
         if (cr > 0 && talla > 0) schwartz_neo = 0.31 * (talla / cr);
         if (cistC > 0) bokenkamp = 100 * (0.83 / cistC);
-    } else if (diasVida >= 29 && diasVida < 365) {
+    } else if (edad.anios < 1) {
         if (cr > 0 && talla > 0) schwartz_lact = 0.34 * (talla / cr);
         if (cistC > 0) bokenkamp = 100 * (0.83 / cistC);
         let k_cr_lactante = (sexo === 'M') ? 39.0 * Math.pow(1.008, 1 - 12) : 36.1 * Math.pow(1.008, 1 - 12);
@@ -109,7 +140,7 @@ export function performMedicalCalculations(data, edadAnos, edadMeses) {
         let k_cist_lactante = (sexo === 'M') ? 87.2 * Math.pow(1.011, 1 - 15) : 79.9 * Math.pow(1.004, 1 - 12);
         if (cistC > 0) ckid_u25_cistc = k_cist_lactante * (1 / cistC);
         if (ckid_u25_cr > 0 && ckid_u25_cistc > 0) ckid_u25_combinado = (ckid_u25_cr + ckid_u25_cistc) / 2;
-    } else if (diasVida >= 365 && edadExacta <= 25) {
+    } else if (edadExacta <= 25) {
         if (cr > 0 && talla > 0 && edadExacta < 16) schwartz_bedside = 0.413 * (talla / cr);
         let k_cr = 0;
         if (edadExacta >= 1 && edadExacta < 12) k_cr = (sexo === 'M') ? 39.0 * Math.pow(1.008, edadExacta - 12) : 36.1 * Math.pow(1.008, edadExacta - 12);

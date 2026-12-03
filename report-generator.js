@@ -5,6 +5,7 @@ import { escapeHTML, getEl } from './utils.js';
 export function generateReport(AppState, data) {
     const results = AppState.calculatedResults;
     if (!results || Object.keys(results).length === 0) return;
+    const edadInf = AppState.snapshot ?? AppState; // edad del momento del cálculo, no la del formulario actual
 
     function isValid(value) { return value != null && !isNaN(value) && value !== 0; }
     function fmt(value, decimals = 2) { return !isValid(value) ? null : parseFloat(value).toFixed(decimals); }
@@ -12,7 +13,7 @@ export function generateReport(AppState, data) {
         if (!isValid(value)) return null;
         const p = PARAMETROS[key];
         let valText = key === 'densidad' ? fmt(value, 0) : fmt(value, decimals);
-        const ev = (key !== 'superficiecorporal' && key !== 'imc') ? evaluarRango(key, value, AppState.edadEnAños, AppState.edadEnMeses) : { enRango: true };
+        const ev = (key !== 'superficiecorporal' && key !== 'imc') ? evaluarRango(key, value, edadInf.edadEnAños, edadInf.edadEnMeses) : { enRango: true };
         if (!ev.enRango) valText = '*' + valText;
         return `${p?.label ?? key}: ${valText}${p?.unit ?? ''}`;
     }
@@ -23,8 +24,9 @@ export function generateReport(AppState, data) {
     const get = id => (data[id] && data[id] !== '') ? data[id] : '—';
     const sexoStr = data.sexo === 'M' ? 'Masculino' : (data.sexo === 'F' ? 'Femenino' : '—');
 
+    const edadTxt = edadInf.edadEnAños === null ? 'no disponible' : `${edadInf.edadEnAños} años ${edadInf.edadEnMeses} meses`;
     report.push("DATOS DEL PACIENTE");
-    report.push(`F. Nacimiento: ${get('fecha_nacimiento')} | F. Analítica: ${get('fecha_analitica')} | Edad: ${AppState.edadEnAños || 0} años ${AppState.edadEnMeses || 0} meses`);
+    report.push(`F. Nacimiento: ${get('fecha_nacimiento')} | F. Analítica: ${get('fecha_analitica')} | Edad: ${edadTxt}`);
     report.push(`Sexo: ${sexoStr} | Peso: ${get('peso_kg')} kg | Talla: ${get('talla_cm')} cm\n`);
 
     let datosGenerales = [];
@@ -205,11 +207,13 @@ export function generateReport(AppState, data) {
         return "Estadio A3 (Muy elevada)";
     }
 
-    const mesesTotales = AppState.edadTotalMeses || 0;
+    const mesesTotales = edadInf.edadTotalMeses;
     let htmlEstadificacion = "";
     AppState.estadificacionKDIGO = null;
 
-    if (AppState.edadEnAños >= 2) {
+    if (edadInf.edadEnAños === null) {
+        // Sin edad válida no se estadifica: la escala depende de la edad
+    } else if (edadInf.edadEnAños >= 2) {
         let grados_kdigo = [];
         if (isValid(results.schwartz_bedside))   grados_kdigo.push(`- eGFR Schwartz Bedside: ${evaluarGradoG(results.schwartz_bedside)}`);
         if (isValid(results.ckid_u25_cr))        grados_kdigo.push(`- eGFR CKiD U25 Cr: ${evaluarGradoG(results.ckid_u25_cr)}`);
@@ -293,7 +297,7 @@ export function generateReport(AppState, data) {
 
     html += `<h4 style="color: #0891b2; margin-bottom: 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">Datos del Paciente</h4>`;
     html += `<ul style="margin-top: 0; margin-bottom: 15px; padding-left: 20px;">`;
-    html += `<li style="margin-bottom: 4px;"><strong>F. Nacimiento:</strong> ${get('fecha_nacimiento')} | <strong>F. Analítica:</strong> ${get('fecha_analitica')} | <strong>Edad:</strong> ${AppState.edadEnAños || 0} años ${AppState.edadEnMeses || 0} meses</li>`;
+    html += `<li style="margin-bottom: 4px;"><strong>F. Nacimiento:</strong> ${get('fecha_nacimiento')} | <strong>F. Analítica:</strong> ${get('fecha_analitica')} | <strong>Edad:</strong> ${edadTxt}</li>`;
     html += `<li style="margin-bottom: 4px;"><strong>Sexo:</strong> ${sexoStr} | <strong>Peso:</strong> ${get('peso_kg')} kg | <strong>Talla:</strong> ${get('talla_cm')} cm</li>`;
     html += `</ul>`;
 
@@ -334,8 +338,10 @@ export function generateReport(AppState, data) {
 
 function buildReportHTML(AppState, rawData = {}) {
     const R     = Object.assign({}, rawData, AppState.calculatedResults);
-    const edad  = AppState.edadEnAños  || 0;
-    const edadM = AppState.edadEnMeses || 0;
+    const edadInf = AppState.snapshot ?? AppState;
+    const edad  = edadInf.edadEnAños;
+    const edadM = edadInf.edadEnMeses;
+    const edadTxt = edad === null ? 'no disponible' : `${edad} años ${edadM} meses`;
     const get   = id => (rawData[id] && rawData[id] !== '') ? rawData[id] : '—';
     const sexoStr = rawData.sexo === 'M' ? 'Masculino' : (rawData.sexo === 'F' ? 'Femenino' : '—');
 
@@ -363,7 +369,7 @@ function buildReportHTML(AppState, rawData = {}) {
           <div style="font-size:12px;color:#1e293b;font-family:Arial,sans-serif;margin-bottom:3px;">
             <b>F. Nacimiento:</b> ${get('fecha_nacimiento')} &nbsp;&nbsp;
             <b>F. Analítica:</b> ${get('fecha_analitica')} &nbsp;&nbsp;
-            <b>Edad:</b> ${edad} años ${edadM} meses
+            <b>Edad:</b> ${edadTxt}
           </div>
           <div style="font-size:12px;color:#1e293b;font-family:Arial,sans-serif;">
             <b>Sexo:</b> ${sexoStr} &nbsp;&nbsp;

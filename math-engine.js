@@ -103,7 +103,7 @@ export function formatearPercentil(p) {
 
 // Parámetros cuyo rango de normalidad depende de la edad: sin edad no se evalúan
 const PARAMS_DEPENDIENTES_EDAD = new Set([
-    ...EGFR_KEYS, 'vpercent', 'efau', 'cacr', 'rtp', 'mgcr', 'pcr', 'aucr', 'oxalatocr', 'protcr'
+    ...EGFR_KEYS, 'vpercent', 'efau', 'cacr', 'rtp', 'mgcr', 'pcr', 'aucr', 'oxalatocr', 'protcr', 'proteinuria', 'proteinuriaestimada'
 ]);
 
 /**
@@ -147,7 +147,7 @@ export function evaluarRango(parametro, valor, edad, edadMeses) {
         case 'cacitrato': rangoMax = 0.3; rangoTexto = '<0.3'; return { enRango: valor < rangoMax, tipo: valor >= rangoMax ? 'alto' : 'normal', rangoTexto };
         // Oxalato/Cr: AEP, protocolo de litiasis renal e hipercalciuria idiopática (tabla 2), mmol/mol convertido a mg/mg
         case 'oxalatocr':
-            if (edadTotalMeses <= 6) { rangoMax = 0.25; rangoTexto = '<0.25mg/mg'; }
+            if (edadTotalMeses <= 6) { rangoMax = 0.26; rangoTexto = '<0.26mg/mg'; }
             else if (edad < 2) { rangoMax = 0.10; rangoTexto = '<0.10mg/mg'; }
             else if (edad <= 9) { rangoMax = 0.06; rangoTexto = '<0.06mg/mg'; }
             else { rangoMax = 0.04; rangoTexto = '<0.04mg/mg'; }
@@ -160,9 +160,9 @@ export function evaluarRango(parametro, valor, edad, edadMeses) {
         case 'citraturia': rangoMin = 5.57; rangoMax = 13.67; rangoTexto = '5.57–13.67mg/kg/día'; break;
         case 'fosfaturia': rangoMin = 7.8; rangoMax = 17; rangoTexto = '7.8–17mg/kg/día'; break;
         case 'oxaluria': rangoMin = 23.2; rangoMax = 50.6; rangoTexto = '23.2–50.6mg/1.73m²/día'; break;
-        case 'magnesuria': rangoMin = 1; rangoMax = 3.3; rangoTexto = '1–3.3mg/kg/día'; break;
+        case 'magnesuria': rangoMin = 1; rangoMax = 3.2; rangoTexto = '1–3.2mg/kg/día'; break;
         case 'albuminuria': rangoMax = 30; rangoTexto = '<30mg/1.73m²/día'; return { enRango: valor < rangoMax, tipo: valor >= rangoMax ? 'alto' : 'normal', rangoTexto };
-        case 'proteinuria': case 'proteinuriaestimada': rangoMax = 100; rangoTexto = '<100mg/m²/día'; return { enRango: valor < rangoMax, tipo: valor >= rangoMax ? 'alto' : 'normal', rangoTexto };
+        case 'proteinuria': case 'proteinuriaestimada': if (edad < 2) { rangoMax = 150; rangoTexto = '<150mg/m²/día'; } else { rangoMax = 100; rangoTexto = '<100mg/m²/día'; } return { enRango: valor < rangoMax, tipo: valor >= rangoMax ? 'alto' : 'normal', rangoTexto };
         default: return { enRango: true };
     }
     

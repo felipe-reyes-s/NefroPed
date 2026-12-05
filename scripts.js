@@ -318,17 +318,18 @@ function marcarResultadosObsoletos() {
     actualizarAvisoObsoleto();
 }
 
-// Guarda el texto crudo de cada campo relleno (con sus "<", ">" y comas) y el estado del monoreno
+// Textos libres: pueden contener datos identificativos, por eso NUNCA se guardan en el autoguardado
+const CAMPOS_TEXTO_LIBRE = ['sedimento_urinario', 'comentario_nutricional', 'serie_blanca', 'serie_plaquetaria', 'coagulacion'];
+
+// Guarda en sessionStorage (solo esta pestaña; se borra al cerrarla) el texto crudo de los campos numéricos,
+// fechas y sexo rellenos (con sus "<", ">" y comas) y el estado del monoreno. Los textos libres no se guardan.
 function guardarEstadoFormulario() {
     const campos = {};
     camposParaContador.forEach(id => {
+        if (CAMPOS_TEXTO_LIBRE.includes(id)) return;
         const valor = getEl(id)?.value;
         if (valor && valor.trim() !== '') campos[id] = valor;
     });
-
-    // 🛡️ Privacidad (RGPD/HIPAA): Bloqueo proactivo de datos identificativos futuros
-    const SENSITIVE_FIELDS = ['nombre', 'paciente', 'apellidos', 'nhc', 'historia', 'dni', 'identificador'];
-    SENSITIVE_FIELDS.forEach(field => delete campos[field]);
 
     const estado = {
         campos,
@@ -355,6 +356,7 @@ function restaurarEstadoFormulario() {
     if (!estado || typeof estado.campos !== 'object' || estado.campos === null) return;
 
     Object.entries(estado.campos).forEach(([id, valor]) => {
+        if (CAMPOS_TEXTO_LIBRE.includes(id)) return; // Por si una versión anterior los guardó
         const el = getEl(id);
         if (el && typeof valor === 'string' && valor.trim() !== '') el.value = valor;
     });
@@ -368,6 +370,7 @@ function restaurarEstadoFormulario() {
     }
 
     calcularEdad(); // Recalcula la edad con las fechas restauradas
+    guardarEstadoFormulario(); // Reescribe lo guardado sin textos libres de versiones anteriores
 }
 
 

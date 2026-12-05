@@ -19,8 +19,8 @@ NefroPed es una Aplicación Web Progresiva (PWA) diseñada específicamente para
   * **Estadificación Automática:** Según guías KDIGO 2024 (>2 años) y adaptación ERC para lactantes (<2 años).
   * **Ecografía Renal:** Percentiles de longitud renal (Obrycki) e hipertrofia compensadora en paciente monoreno (Krill).
   * **Otros Cálculos:** Excreciones fraccionales, ratios urinarios (Pr/Cr, Alb/Cr, Ca/Cr, Citrato/Cr, etc.), RTP, Superficie Corporal e IMC.
-* **💾 Autoguardado Inteligente:** Los datos introducidos no se pierden si recargas la página o cambias de pestaña accidentalmente.
-* **🔒 Privacidad por Diseño (100% Local):** Los datos clínicos no se envían a ningún servidor. Todo el procesamiento matemático se realiza localmente en el navegador del dispositivo del usuario, garantizando el cumplimiento normativo de protección de datos (RGPD).
+* **💾 Autoguardado Inteligente:** Los valores numéricos, las fechas y el sexo no se pierden si recargas la página (se guardan solo en la pestaña y se borran al cerrarla). Los textos libres nunca se guardan.
+* **🔒 Privacidad por Diseño (100% Local):** Los datos clínicos no se envían a ningún servidor y la aplicación no incluye analítica ni servicios de terceros. Todo el procesamiento matemático se realiza localmente en el navegador del dispositivo del usuario.
 * **📱 Aplicación Web Progresiva (PWA):** Instalable en dispositivos móviles (iOS/Android) y ordenadores sin pasar por tiendas de aplicaciones. Funciona offline una vez cargada.
 * **📋 Integración en Historia Clínica:** Generación automática de informes médicos agrupados por sistemas (Hidrosalino, Fosfocálcico, Hematológico, etc.). Incluye detección de valores fuera de rango y exportación a PDF, Word (.docx), impresión y copiado al portapapeles.
 * **🎨 Interfaz UI/UX Moderna:** Diseño aséptico, simétrico, con soporte para Modo Claro/Oscuro y adaptabilidad total.

@@ -300,9 +300,9 @@ test('V%: usa ≤ y el texto lo dice (0,81 está en rango, 0,82 no)', () => {
     assert.equal(evaluarRango('vpercent', 0.82, 5, 0).enRango, false);
     assert.equal(evaluarRango('vpercent', 0.5, 5, 0).rangoTexto, '≤0.81%');
 });
-test('Oxalato/Cr (AEP, litiasis tabla 2, mg/mg): <0,25 (0-6 m) | <0,10 (7 m-<2 a) | <0,06 (2-9 a) | <0,04 (≥10 a)', () => {
+test('Oxalato/Cr (AEP, litiasis tabla 2, mmol/mol→mg/mg): <0,26 (0-6 m) | <0,10 (7 m-<2 a) | <0,06 (2-9 a) | <0,04 (≥10 a)', () => {
     const casos = [
-        [0, 0, 0.25, '<0.25mg/mg'], [0, 6, 0.25, '<0.25mg/mg'],   // 6 meses cumplidos aún en el primer tramo
+        [0, 0, 0.26, '<0.26mg/mg'], [0, 6, 0.26, '<0.26mg/mg'],   // 6 meses cumplidos aún en el primer tramo
         [0, 7, 0.10, '<0.10mg/mg'], [1, 11, 0.10, '<0.10mg/mg'],
         [2, 0, 0.06, '<0.06mg/mg'], [9, 11, 0.06, '<0.06mg/mg'],
         [10, 0, 0.04, '<0.04mg/mg'], [16, 0, 0.04, '<0.04mg/mg']
@@ -313,6 +313,35 @@ test('Oxalato/Cr (AEP, litiasis tabla 2, mg/mg): <0,25 (0-6 m) | <0,10 (7 m-<2 a
         assert.equal(evaluarRango('oxalatocr', lim, a, m).enRango, false, `límite estricto, ${e}`);
         assert.equal(evaluarRango('oxalatocr', lim, a, m).tipo, 'alto', e);
         assert.equal(evaluarRango('oxalatocr', lim, a, m).rangoTexto, txt, e);
+    });
+});
+test('Prot/Cr (mg/g): <500 en menores de 2 años y <200 desde los 2 años (límite estricto)', () => {
+    assert.equal(evaluarRango('protcr', 499, 1, 11).enRango, true);
+    assert.equal(evaluarRango('protcr', 500, 1, 11).tipo, 'alto');
+    assert.equal(evaluarRango('protcr', 199, 2, 0).enRango, true);
+    assert.equal(evaluarRango('protcr', 200, 2, 0).tipo, 'alto');
+    assert.equal(evaluarRango('protcr', 300, 1, 0).enRango, true); // 300 es normal antes de los 2 años
+});
+test('Proteinuria y proteinuria estimada (mg/m²/día): <150 en menores de 2 años y <100 desde los 2 años', () => {
+    ['proteinuria', 'proteinuriaestimada'].forEach(k => {
+        assert.equal(evaluarRango(k, 149, 1, 11).enRango, true, k);
+        assert.equal(evaluarRango(k, 150, 1, 11).tipo, 'alto', k);
+        assert.equal(evaluarRango(k, 120, 1, 11).rangoTexto, '<150mg/m²/día', k);
+        assert.equal(evaluarRango(k, 99, 2, 0).enRango, true, k);
+        assert.equal(evaluarRango(k, 100, 2, 0).tipo, 'alto', k);
+        assert.equal(evaluarRango(k, 120, 5, 0).rangoTexto, '<100mg/m²/día', k);
+        assert.equal(evaluarRango(k, 120, null, null).sinEdad, true, `${k} sin edad`);
+    });
+});
+test('Tabla 4 AEP (24 h): magnesuria 1–3,2 mg/kg/día (2,1 ± 1,1)', () => {
+    assert.equal(evaluarRango('magnesuria', 3.2, 5, 0).enRango, true);
+    assert.equal(evaluarRango('magnesuria', 3.3, 5, 0).tipo, 'alto');
+    assert.equal(evaluarRango('magnesuria', 1, 5, 0).enRango, true);
+    assert.equal(evaluarRango('magnesuria', 0.9, 5, 0).tipo, 'bajo');
+});
+test('Oxalato/Cr: la conversión mmol/mol → mg/mg (×0,000796) da los umbrales de la tabla AEP', () => {
+    [[325, 0.26], [130, 0.10], [70, 0.06], [50, 0.04]].forEach(([mmolMol, mgMg]) => {
+        assert.equal(Number((mmolMol * 90.03 / 113.12 / 1000).toFixed(2)), mgMg, `${mmolMol} mmol/mol`);
     });
 });
 test('Oxalato/Cr: sin edad no se evalúa', () => {

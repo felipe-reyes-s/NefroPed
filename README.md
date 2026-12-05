@@ -15,12 +15,12 @@ NefroPed es una Aplicación Web Progresiva (PWA) diseñada específicamente para
 ## ✨ Características Principales
 
 * **🏥 Orientada a la práctica clínica:** Fórmulas actualizadas y validadas en la literatura médica estándar:
-  * **Filtrado Glomerular:** Schwartz (Neonato, Lactante, Bedside), CKiD U25 (Cr, CistC, Combinada), EKFC (Cr, CistC) y Bökenkamp.
+  * **Filtrado Glomerular:** Schwartz (Neonato, Lactante, Bedside), CKiD U25 (Cr, CistC, Combinada) y EKFC (Cr, CistC).
   * **Estadificación Automática:** Según guías KDIGO 2024 (>2 años) y adaptación ERC para lactantes (<2 años).
   * **Ecografía Renal:** Percentiles de longitud renal (Obrycki) e hipertrofia compensadora en paciente monoreno (Krill).
   * **Otros Cálculos:** Excreciones fraccionales, ratios urinarios (Pr/Cr, Alb/Cr, Ca/Cr, Citrato/Cr, etc.), RTP, Superficie Corporal e IMC.
-* **💾 Autoguardado Inteligente:** Los datos introducidos no se pierden si recargas la página o cambias de pestaña accidentalmente.
-* **🔒 Privacidad por Diseño (100% Local):** Los datos clínicos no se envían a ningún servidor. Todo el procesamiento matemático se realiza localmente en el navegador del dispositivo del usuario, garantizando el cumplimiento normativo de protección de datos (RGPD).
+* **💾 Autoguardado Inteligente:** Los valores numéricos, las fechas y el sexo no se pierden si recargas la página (se guardan solo en la pestaña y se borran al cerrarla). Los textos libres nunca se guardan.
+* **🔒 Privacidad por Diseño (100% Local):** Los datos clínicos no se envían a ningún servidor y la aplicación no incluye analítica ni servicios de terceros. Todo el procesamiento matemático se realiza localmente en el navegador del dispositivo del usuario.
 * **📱 Aplicación Web Progresiva (PWA):** Instalable en dispositivos móviles (iOS/Android) y ordenadores sin pasar por tiendas de aplicaciones. Funciona offline una vez cargada.
 * **📋 Integración en Historia Clínica:** Generación automática de informes médicos agrupados por sistemas (Hidrosalino, Fosfocálcico, Hematológico, etc.). Incluye detección de valores fuera de rango y exportación a PDF, Word (.docx), impresión y copiado al portapapeles.
 * **🎨 Interfaz UI/UX Moderna:** Diseño aséptico, simétrico, con soporte para Modo Claro/Oscuro y adaptabilidad total.
@@ -40,6 +40,10 @@ Al ser una aplicación 100% estática (Client-side), no requiere de bases de dat
 3. Lanza un servidor local (por ejemplo, con la extensión *Live Server* de VSCode o con Python: `python -m http.server 8000`).
 4. Abre `http://localhost:8000` en tu navegador.
 *(Nota: El Service Worker para la funcionalidad offline requiere ejecutarse bajo HTTPS o en localhost).*
+
+## 🧪 Pruebas
+
+Las pruebas de las fórmulas y de la lógica de edad (`math-engine.js`) no necesitan instalar nada: con el servidor local del paso anterior, abre `http://localhost:8000/tests/tests.html`. La página muestra cuántas pruebas pasan y, si alguna falla, cuál y por qué. Conviene ejecutarlas tras cualquier cambio en fórmulas, rangos o cálculo de la edad.
 
 ## 👨‍⚕️ Autores y Dirección
 

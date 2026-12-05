@@ -1,11 +1,14 @@
 // Arquitectura Buildless: Incrementar manualmente este número de versión.
 // El cambio de bytes en este archivo fuerza al navegador a actualizar la caché PWA.
-const CACHE_NAME = 'nefroped-v38'; 
+const CACHE_NAME = 'nefroped-v49'; 
 
 
 const urlsToCache = [
   './',
   './index.html',
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png',
   './styles.css',
   './scripts.js',
   './utils.js',
@@ -66,15 +69,7 @@ self.addEventListener('fetch', event => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // 1. Analytics → Network Only (nunca cachear)
-if (url.hostname.includes('goatcounter') || url.hostname.includes('gc.zgo.at')) {
-    event.respondWith(
-        fetch(request).catch(() => new Response('', { status: 200 }))
-    );
-    return;
-}
-
-  // 2. Assets estáticos propios → Cache First
+  // 1. Assets estáticos propios → Cache First
   const esAssetEstatico =
     request.destination === 'style' ||
     request.destination === 'script' ||

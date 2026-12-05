@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Pruebas NefroPed</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 900px; margin: 24px auto; padding: 0 16px; }
+        li { margin: 4px 0; font-size: 14px; }
+        .ok { color: #166534; }
+        .fallo { color: #b91c1c; font-weight: 600; }
+    </style>
+</head>
+<body>
+    <h1>Pruebas de math-engine.js</h1>
+    <p>Los módulos ES no se cargan con <code>file://</code>: sirve la carpeta del proyecto
+       (por ejemplo <code>python -m http.server 8000</code> o Live Server) y abre
+       <code>http://localhost:8000/tests/tests.html</code>.</p>
+    <div id="resultado"></div>
+    <script type="module">
+        import { render } from './harness.js';
+        import './math-engine.test.js';
+        render(document.getElementById('resultado'));
+    </script>
+</body>
+</html>

@@ -1,10 +1,11 @@
 import { PARAMETROS, SECCIONES } from './constants.js';
-import { evaluarRango } from './math-engine.js';
+import { evaluarRango, evaluarGradoG, evaluarGradoA, evaluarERC_Lactante } from './math-engine.js';
 import { escapeHTML, getEl } from './utils.js';
 
 export function generateReport(AppState, data) {
     const results = AppState.calculatedResults;
     if (!results || Object.keys(results).length === 0) return;
+    const edadInf = AppState.snapshot ?? AppState; // edad del momento del cálculo, no la del formulario actual
 
     function isValid(value) { return value != null && !isNaN(value) && value !== 0; }
     function fmt(value, decimals = 2) { return !isValid(value) ? null : parseFloat(value).toFixed(decimals); }
@@ -12,7 +13,7 @@ export function generateReport(AppState, data) {
         if (!isValid(value)) return null;
         const p = PARAMETROS[key];
         let valText = key === 'densidad' ? fmt(value, 0) : fmt(value, decimals);
-        const ev = (key !== 'superficiecorporal' && key !== 'imc') ? evaluarRango(key, value, AppState.edadEnAños, AppState.edadEnMeses) : { enRango: true };
+        const ev = (key !== 'superficiecorporal' && key !== 'imc') ? evaluarRango(key, value, edadInf.edadEnAños, edadInf.edadEnMeses) : { enRango: true };
         if (!ev.enRango) valText = '*' + valText;
         return `${p?.label ?? key}: ${valText}${p?.unit ?? ''}`;
     }
@@ -23,8 +24,9 @@ export function generateReport(AppState, data) {
     const get = id => (data[id] && data[id] !== '') ? data[id] : '—';
     const sexoStr = data.sexo === 'M' ? 'Masculino' : (data.sexo === 'F' ? 'Femenino' : '—');
 
+    const edadTxt = edadInf.edadEnAños === null ? 'no disponible' : `${edadInf.edadEnAños} años ${edadInf.edadEnMeses} meses`;
     report.push("DATOS DEL PACIENTE");
-    report.push(`F. Nacimiento: ${get('fecha_nacimiento')} | F. Analítica: ${get('fecha_analitica')} | Edad: ${AppState.edadEnAños || 0} años ${AppState.edadEnMeses || 0} meses`);
+    report.push(`F. Nacimiento: ${get('fecha_nacimiento')} | F. Analítica: ${get('fecha_analitica')} | Edad: ${edadTxt}`);
     report.push(`Sexo: ${sexoStr} | Peso: ${get('peso_kg')} kg | Talla: ${get('talla_cm')} cm\n`);
 
     let datosGenerales = [];
@@ -54,7 +56,6 @@ export function generateReport(AppState, data) {
     if (isValid(data.cistatina_c_mg_l)) {
         let cist = `Cistatina C: ${fmt(data.cistatina_c_mg_l)}mg/L`;
         [
-            fmtParam('bokenkamp',    results.bokenkamp),
             fmtParam('ckid_u25_cistc', results.ckid_u25_cistc),
             fmtParam('ekfc_cistc',    results.ekfc_cistc),
         ].filter(Boolean).forEach(l => cist += ` (${l})`);
@@ -169,47 +170,13 @@ export function generateReport(AppState, data) {
         report.push('· ' + AppState.ecografiaReportText.replace(/^-/, '').trim());
     }
 
-    function evaluarGradoG(egfr) {
-        if (!isValid(egfr)) return null;
-        if (egfr >= 90) return "Estadio G1 (Normal o elevado)";
-        if (egfr >= 60) return "Estadio G2 (Levemente disminuido)";
-        if (egfr >= 45) return "Estadio G3a (Leve o moderadamente disminuido)";
-        if (egfr >= 30) return "Estadio G3b (Moderado o muy disminuido)";
-        if (egfr >= 15) return "Estadio G4 (Muy disminuido)";
-        return "Estadio G5 (Fallo renal)";
-    }
-
-    function evaluarERC_Lactante(egfr, meses) {
-        if (!isValid(egfr)) return null;
-        const limites = {
-            1: [35,24,12,5], 2: [40,27,13,6], 3: [45,30,15,7], 4: [50,33,17,8],
-            5: [55,37,18,9], 6: [60,40,20,10], 7: [63,42,21,10], 8: [65,44,22,11],
-            9: [68,45,23,11], 10: [70,47,24,11], 11: [73,49,24,12], 12: [75,50,25,12],
-            13: [76,51,25,12], 14: [77,52,26,13], 15: [78,53,26,13], 16: [79,54,27,13],
-            17: [81,54,27,14], 18: [82,55,28,14], 19: [83,56,28,14], 20: [84,57,29,14],
-            21: [85,58,29,14], 22: [87,59,29,15], 23: [88,59,30,15], 24: [90,60,30,15]
-        };
-        const m = meses <= 0 ? 1 : (meses > 24 ? 24 : Math.floor(meses));
-        const [g1, g2, g3, g4] = limites[m];
-        if (egfr >= g1) return "ERC 1 (Normal o elevado)";
-        if (egfr >= g2) return "ERC 2 (Levemente disminuido)";
-        if (egfr >= g3) return "ERC 3 (Moderadamente disminuido)";
-        if (egfr >= g4) return "ERC 4 (Muy disminuido)";
-        return "ERC 5 (Fallo renal)";
-    }
-
-    function evaluarGradoA(albcr) {
-        if (albcr === null || isNaN(albcr) || albcr === undefined) return null;
-        if (albcr < 30) return "Estadio A1 (Normal o levemente elevada)";
-        if (albcr <= 300) return "Estadio A2 (Moderadamente elevada)";
-        return "Estadio A3 (Muy elevada)";
-    }
-
-    const mesesTotales = AppState.edadTotalMeses || 0;
+    const mesesTotales = edadInf.edadTotalMeses;
     let htmlEstadificacion = "";
     AppState.estadificacionKDIGO = null;
 
-    if (AppState.edadEnAños >= 2) {
+    if (edadInf.edadEnAños === null) {
+        // Sin edad válida no se estadifica: la escala depende de la edad
+    } else if (edadInf.edadEnAños >= 2) {
         let grados_kdigo = [];
         if (isValid(results.schwartz_bedside))   grados_kdigo.push(`- eGFR Schwartz Bedside: ${evaluarGradoG(results.schwartz_bedside)}`);
         if (isValid(results.ckid_u25_cr))        grados_kdigo.push(`- eGFR CKiD U25 Cr: ${evaluarGradoG(results.ckid_u25_cr)}`);
@@ -238,7 +205,6 @@ export function generateReport(AppState, data) {
         if (isValid(results.schwartz_bedside))   grados_lactante.push(`- eGFR Schwartz Bedside: ${evaluarERC_Lactante(results.schwartz_bedside, mesesTotales)}`);
         if (isValid(results.ckid_u25_cr))        grados_lactante.push(`- eGFR CKiD U25 Cr: ${evaluarERC_Lactante(results.ckid_u25_cr, mesesTotales)}`);
         if (isValid(results.ekfc_cr))            grados_lactante.push(`- eGFR EKFC Cr: ${evaluarERC_Lactante(results.ekfc_cr, mesesTotales)}`);
-        if (isValid(results.bokenkamp))          grados_lactante.push(`- eGFR Bökenkamp (CistC): ${evaluarERC_Lactante(results.bokenkamp, mesesTotales)}`);
         if (isValid(results.ckid_u25_cistc))     grados_lactante.push(`- eGFR CKiD U25 CistC: ${evaluarERC_Lactante(results.ckid_u25_cistc, mesesTotales)}`);
         if (isValid(results.ekfc_cistc))         grados_lactante.push(`- eGFR EKFCCystC: ${evaluarERC_Lactante(results.ekfc_cistc, mesesTotales)}`);
         if (isValid(results.ckid_u25_combinado)) grados_lactante.push(`- eGFR Combinado (CKiD U25): ${evaluarERC_Lactante(results.ckid_u25_combinado, mesesTotales)}`);
@@ -293,7 +259,7 @@ export function generateReport(AppState, data) {
 
     html += `<h4 style="color: #0891b2; margin-bottom: 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">Datos del Paciente</h4>`;
     html += `<ul style="margin-top: 0; margin-bottom: 15px; padding-left: 20px;">`;
-    html += `<li style="margin-bottom: 4px;"><strong>F. Nacimiento:</strong> ${get('fecha_nacimiento')} | <strong>F. Analítica:</strong> ${get('fecha_analitica')} | <strong>Edad:</strong> ${AppState.edadEnAños || 0} años ${AppState.edadEnMeses || 0} meses</li>`;
+    html += `<li style="margin-bottom: 4px;"><strong>F. Nacimiento:</strong> ${get('fecha_nacimiento')} | <strong>F. Analítica:</strong> ${get('fecha_analitica')} | <strong>Edad:</strong> ${edadTxt}</li>`;
     html += `<li style="margin-bottom: 4px;"><strong>Sexo:</strong> ${sexoStr} | <strong>Peso:</strong> ${get('peso_kg')} kg | <strong>Talla:</strong> ${get('talla_cm')} cm</li>`;
     html += `</ul>`;
 
@@ -334,8 +300,10 @@ export function generateReport(AppState, data) {
 
 function buildReportHTML(AppState, rawData = {}) {
     const R     = Object.assign({}, rawData, AppState.calculatedResults);
-    const edad  = AppState.edadEnAños  || 0;
-    const edadM = AppState.edadEnMeses || 0;
+    const edadInf = AppState.snapshot ?? AppState;
+    const edad  = edadInf.edadEnAños;
+    const edadM = edadInf.edadEnMeses;
+    const edadTxt = edad === null ? 'no disponible' : `${edad} años ${edadM} meses`;
     const get   = id => (rawData[id] && rawData[id] !== '') ? rawData[id] : '—';
     const sexoStr = rawData.sexo === 'M' ? 'Masculino' : (rawData.sexo === 'F' ? 'Femenino' : '—');
 
@@ -363,7 +331,7 @@ function buildReportHTML(AppState, rawData = {}) {
           <div style="font-size:12px;color:#1e293b;font-family:Arial,sans-serif;margin-bottom:3px;">
             <b>F. Nacimiento:</b> ${get('fecha_nacimiento')} &nbsp;&nbsp;
             <b>F. Analítica:</b> ${get('fecha_analitica')} &nbsp;&nbsp;
-            <b>Edad:</b> ${edad} años ${edadM} meses
+            <b>Edad:</b> ${edadTxt}
           </div>
           <div style="font-size:12px;color:#1e293b;font-family:Arial,sans-serif;">
             <b>Sexo:</b> ${sexoStr} &nbsp;&nbsp;
@@ -577,6 +545,11 @@ export function printReport(AppState, rawData) {
     const blob = new Blob([htmlContent], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
     const pw = window.open(url, '_blank');
+    if (!pw) {
+        URL.revokeObjectURL(url);
+        window.Swal.fire({ icon: 'warning', title: 'Ventana bloqueada', text: 'El navegador ha bloqueado la ventana de impresión. Permite las ventanas emergentes para este sitio o usa la opción de PDF.' });
+        return;
+    }
     setTimeout(() => {
         pw.print();
         URL.revokeObjectURL(url);

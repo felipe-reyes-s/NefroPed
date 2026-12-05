@@ -1,4 +1,4 @@
-import { parseFecha, calcularEdadDesdeFechas, evaluarRango, performMedicalCalculations, motivosEgfrNoCalculado, obryckiLMS, zScoreToPercentile } from './math-engine.js';
+import { parseFecha, calcularEdadDesdeFechas, evaluarRango, performMedicalCalculations, motivosEgfrNoCalculado, bandaObrycki, zScoreToPercentile, formatearPercentil } from './math-engine.js';
 import { PARAMETROS, SECCIONES, TAB_FIELDS, APP_VERSION, APP_YEAR } from './constants.js';
 import { exportToPDF } from './pdf-export.js';
 import { generateReport, exportToWord, printReport, copyToClipboard } from './report-generator.js';
@@ -91,6 +91,8 @@ const THEME_STORAGE_KEY = 'themePref';
 // Únicos campos que se marcan como error si faltan: sin ellos no hay edad ni ajuste por superficie/peso
 const CAMPOS_ESENCIALES = ['sexo', 'fecha_nacimiento', 'fecha_analitica', 'peso_kg', 'talla_cm'];
 const CAMPOS_TECLADO_DECIMAL = ['peso_kg', 'talla_cm', 'ph_plasma', 'pco2_mmhg', 'hco3_mmol_l', 'densidad', 'ph_orina', 'osmolalidad_orina_mosm_kg'];
+// Decimales máximos al escribir (por defecto 2; la talla se mide con 1 decimal)
+const DECIMALES_MAXIMOS = { talla_cm: 1 };
 // ────────────────────────────────────────────────────────────────────────────
 
 
@@ -461,7 +463,8 @@ function configureNumericValidation() {
 
                 const parts = value.split(',');
                 if (parts.length > 2) value = parts[0] + ',' + parts.slice(1).join('');
-                if (parts.length === 2 && parts[1].length > 2) value = parts[0] + ',' + parts[1].substring(0, 2);
+                const maxDec = DECIMALES_MAXIMOS[fieldId] ?? 2;
+                if (parts.length === 2 && parts[1].length > maxDec) value = parts[0] + ',' + parts[1].substring(0, maxDec);
 
                 e.target.value = value;
             });
@@ -867,6 +870,12 @@ function calculateResults() {
         if (sinEdad) {
             htmlMsg += `<div style="background: #fef3c7; color: #854d0e; padding: 10px 14px; border-radius: 8px; margin-bottom: 15px; text-align: left; font-size: 14px;">
                 <strong>Edad desconocida:</strong> falta la fecha de nacimiento o la de analítica. No se calculará ningún eGFR ni se evaluarán los rangos que dependen de la edad.
+            </div>`;
+        }
+
+        if (camposVacios.includes('sexo')) {
+            htmlMsg += `<div style="background: #fef3c7; color: #854d0e; padding: 10px 14px; border-radius: 8px; margin-bottom: 15px; text-align: left; font-size: 14px;">
+                <strong>Sexo sin indicar:</strong> sin el sexo no se pueden calcular las fórmulas que dependen de él (CKiD U25 y EKFC con creatinina).
             </div>`;
         }
         
@@ -1300,7 +1309,7 @@ function generarResultadoEcografia(snap) {
     if (isMonoreno) {
         let rinonUnicoTipo = snap.rinonUnico;
         let medido = (rinonUnicoTipo === 'izquierdo') ? valIzq : valDer;
-        let edadDec = snap.edadEnAños; 
+        let edadDec = snap.edadEnAños; // Krill se aplica con la edad en años enteros
         
         if (!isNaN(medido) && typeof edadDec === 'number') {
             let mediaEsperadaMm = Math.round(((0.4 * edadDec) + 7) * 10);
@@ -1309,9 +1318,9 @@ function generarResultadoEcografia(snap) {
             if (medido > mediaEsperadaMm) comparador = "por encima de";
             if (medido < mediaEsperadaMm) comparador = "por debajo de";
 
-            // Modificado el formato también para el monoreno para mantener coherencia
-            let txtPantalla = `Riñón ${rinonUnicoTipo} ${medido}mm (${comparador} la media esperada de hipertrofia compensadora, fórmula Krill).`;
-            let txtInforme = `-Longitud renal ecográfica: Riñón ${rinonUnicoTipo} ${medido}mm (${comparador} la media esperada de hipertrofia compensadora, fórmula Krill).`;
+            const detalle = `${comparador} la media esperada para la edad (${mediaEsperadaMm}mm) de hipertrofia compensadora, fórmula Krill`;
+            let txtPantalla = `Riñón ${rinonUnicoTipo} ${medido}mm, ${detalle}.`;
+            let txtInforme = `-Longitud renal ecográfica: Riñón ${rinonUnicoTipo} ${medido}mm, ${detalle}.`;
             
             htmlOut += `<div style="color: var(--color-primary); font-weight: bold;">${txtPantalla}</div>`;
             AppState.ecografiaReportText = txtInforme; 
@@ -1320,25 +1329,30 @@ function generarResultadoEcografia(snap) {
         }
     } else {
         if (isNaN(talla)) {
-            htmlOut += `<span style="color: var(--color-text-secondary); font-size: 13px;">Se requiere la Talla del paciente para calcular los percentiles.</span>`;
+            const aviso = 'No se ha rellenado la talla: no se pueden calcular los percentiles de longitud renal.';
+            htmlOut += `<div class="aviso-calculo" role="alert"><strong>Talla sin rellenar:</strong> ${aviso}</div>`;
+            const medidas = [['izquierdo', valIzq], ['derecho', valDer]].filter(([, v]) => !isNaN(v)).map(([lado, v]) => `Riñón ${lado} ${v}mm`);
+            AppState.ecografiaReportText = `-Longitud renal ecográfica: ${medidas.join('; ')} (sin percentil: no se ha rellenado la talla)`;
         } else {
-            let param = obryckiLMS.find(r => talla >= r.min && talla <= r.max);
+            let param = bandaObrycki(talla);
             let lineasReporte = [];
             
             let calcularP = (val, ladoTexto) => {
                 if (isNaN(val)) return "";
-                if (!param) return `<div style="color: var(--color-error); font-weight: bold;">Riñón ${ladoTexto} ${val}mm: Talla fuera de rango</div>`;
+                if (!param) {
+                    lineasReporte.push(`Riñón ${ladoTexto} ${val}mm (talla fuera de rango)`);
+                    return `<div style="color: var(--color-error); font-weight: bold;">Riñón ${ladoTexto} ${val}mm: Talla fuera de rango</div>`;
+                }
                 
                 let z = (Math.pow((val / param.M), param.L) - 1) / (param.L * param.S);
-                let p = zScoreToPercentile(z);
+                // Percentil sin redondear (la alerta se decide con 3 decimales; el texto lo da formatearPercentil)
+                let p = Math.round(zScoreToPercentile(z) * 1000) / 1000;
                 
-                let pText = (p < 1) ? "<1" : (p > 99) ? ">99" : p;
                 let isWarning = (p < 3 || p > 97);
-                let colorStyle = isWarning ? `color: var(--color-error); font-weight: bold;` : `color: var(--color-primary); font-weight: bold;`;
-                let warningIcon = isWarning ? ` <i class="fas fa-exclamation-triangle" style="font-size:12px;"></i>` : ``;
+                let colorStyle = isWarning ? `color: var(--color-danger-text); font-weight: bold;` : `color: var(--color-primary); font-weight: bold;`;
+                let warningIcon = isWarning ? ` <i class="fas fa-exclamation-triangle" style="font-size:12px;" aria-hidden="true"></i><span class="sr-only"> (fuera de rango)</span>` : ``;
                 
-                // AQUÍ ESTÁ EL CAMBIO DE FORMATO EXACTO QUE PEDÍAS
-                let textoPlano = `Riñón ${ladoTexto} ${val}mm (P${pText})`;
+                let textoPlano = `Riñón ${ladoTexto} ${val}mm (P${formatearPercentil(p)})`;
                 lineasReporte.push(textoPlano);
 
                 return `<div style="${colorStyle}">${textoPlano}${warningIcon}</div>`;

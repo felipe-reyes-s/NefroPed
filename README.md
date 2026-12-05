@@ -15,7 +15,7 @@ NefroPed es una Aplicación Web Progresiva (PWA) diseñada específicamente para
 ## ✨ Características Principales
 
 * **🏥 Orientada a la práctica clínica:** Fórmulas actualizadas y validadas en la literatura médica estándar:
-  * **Filtrado Glomerular:** Schwartz (Neonato, Lactante, Bedside), CKiD U25 (Cr, CistC, Combinada), EKFC (Cr, CistC) y Bökenkamp.
+  * **Filtrado Glomerular:** Schwartz (Neonato, Lactante, Bedside), CKiD U25 (Cr, CistC, Combinada) y EKFC (Cr, CistC).
   * **Estadificación Automática:** Según guías KDIGO 2024 (>2 años) y adaptación ERC para lactantes (<2 años).
   * **Ecografía Renal:** Percentiles de longitud renal (Obrycki) e hipertrofia compensadora en paciente monoreno (Krill).
   * **Otros Cálculos:** Excreciones fraccionales, ratios urinarios (Pr/Cr, Alb/Cr, Ca/Cr, Citrato/Cr, etc.), RTP, Superficie Corporal e IMC.

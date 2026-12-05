@@ -20,7 +20,6 @@ export const PARAMETROS = {
     schwartz_neo:        { label: 'eGFR-Smeets',            unit: 'ml/min/1.73m²' },
     schwartz_lact:       { label: 'eGFR Schwartz lactante', unit: 'ml/min/1.73m²' },
     schwartz_bedside:    { label: 'eGFR Schwartz Bedside',  unit: 'ml/min/1.73m²' },
-    bokenkamp:           { label: 'eGFR Bökenkamp',        unit: 'ml/min/1.73m²' },
     ckid_u25_cr:         { label: 'eGFR CKiD U25 Cr',       unit: 'ml/min/1.73m²' },
     ekfc_cr:             { label: 'eGFR EKFC Cr',           unit: 'ml/min/1.73m²' },
     ckid_u25_cistc:      { label: 'eGFR CKiD U25 CistC',   unit: 'ml/min/1.73m²' },
@@ -79,7 +78,7 @@ export const PARAMETROS = {
 
 export const SECCIONES = [
     { titulo: 'Datos Generales', keys: ['superficiecorporal','imc'] },
-    { titulo: 'Hidrosalino', keys: ['urea_mg_dl','creatinina_enz_mg_dl','schwartz_neo','schwartz_lact','schwartz_bedside','ckid_u25_cr','ekfc_cr','cistatina_c_mg_l','bokenkamp','ckid_u25_cistc','ekfc_cistc','ckid_u25_combinado','vpercent','na_plasma_meq_l','efna','k_plasma_meq_l','efk','cl_plasma_meq_l','efcl','au_plasma_mg_dl','efau'] },
+    { titulo: 'Hidrosalino', keys: ['urea_mg_dl','creatinina_enz_mg_dl','schwartz_neo','schwartz_lact','schwartz_bedside','ckid_u25_cr','ekfc_cr','cistatina_c_mg_l','ckid_u25_cistc','ekfc_cistc','ckid_u25_combinado','vpercent','na_plasma_meq_l','efna','k_plasma_meq_l','efk','cl_plasma_meq_l','efcl','au_plasma_mg_dl','efau'] },
     { titulo: 'Metabolismo fosfocálcico', keys: ['ca_plasma_mg_dl','cacr','p_plasma_mg_dl','rtp','mg_plasma_mg_dl','mgcr','pcr','pth_pg_ml','vitamina_d_ng_ml','fosfatasa_alcalina_u_l'] },
     { titulo: 'Hematológico', keys: ['hb_g_l','ferritina_ng_ml','ist_percent'] },
     { titulo: 'Gasometría', keys: ['ph_plasma','pco2_mmhg','hco3_mmol_l','exceso_bases_mmol_l'] },

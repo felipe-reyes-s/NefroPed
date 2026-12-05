@@ -1,12 +1,13 @@
 import { test, assert } from './harness.js';
 import {
     parseFecha, calcularEdadDesdeFechas, performMedicalCalculations,
-    evaluarRango, motivosEgfrNoCalculado, obryckiLMS, zScoreToPercentile
+    evaluarRango, motivosEgfrNoCalculado, obryckiLMS, bandaObrycki, zScoreToPercentile, formatearPercentil,
+    evaluarGradoG, evaluarGradoA, evaluarERC_Lactante, LIMITES_ERC_MENOR_2A
 } from '../math-engine.js';
 
 const HOY = new Date(2030, 0, 1); // Fecha fija para que las pruebas no dependan del día en que se ejecuten
 
-const EGFR_KEYS = ['schwartz_neo', 'schwartz_lact', 'schwartz_bedside', 'bokenkamp', 'ckid_u25_cr', 'ckid_u25_cistc', 'ckid_u25_combinado', 'ekfc_cr', 'ekfc_cistc'];
+const EGFR_KEYS = ['schwartz_neo', 'schwartz_lact', 'schwartz_bedside', 'ckid_u25_cr', 'ckid_u25_cistc', 'ckid_u25_combinado', 'ekfc_cr', 'ekfc_cistc'];
 const base = { peso_kg: 35, talla_cm: 140, sexo: 'M', creatinina_enz_mg_dl: 0.65, cistatina_c_mg_l: 0.9 };
 const calc = (extra) => performMedicalCalculations({ ...base, ...extra });
 
@@ -172,12 +173,24 @@ test('motivos eGFR: datos completos de 12 años → sin avisos', () => {
 });
 
 // ── Ecografía: percentiles y tabla LMS de Obrycki ─────────────────────────────
-test('percentil: valores conocidos de la curva normal', () => {
+test('percentil: valores conocidos de la curva normal (sin redondear)', () => {
     assert.equal(zScoreToPercentile(0), 50);
-    assert.equal(zScoreToPercentile(1), 84);
-    assert.equal(zScoreToPercentile(-1), 16);
-    assert.equal(zScoreToPercentile(2), 98);
-    assert.equal(zScoreToPercentile(-2), 2);
+    assert.close(zScoreToPercentile(1), 84.134, 0.01);
+    assert.close(zScoreToPercentile(-1), 15.866, 0.01);
+    assert.close(zScoreToPercentile(1.8808), 97, 0.01);
+    assert.close(zScoreToPercentile(-1.8808), 3, 0.01);
+});
+test('percentil: P2,6 sigue siendo <3 (no se redondea a 3 antes de decidir la alerta)', () => {
+    const p = zScoreToPercentile(-1.9431); // percentil ≈ 2,6
+    assert.ok(p < 3 && p > 2.5, `p=${p}`);
+});
+test('formatearPercentil: extremos, zonas de alerta con decimal y resto entero', () => {
+    assert.equal(formatearPercentil(0.4), '<1');
+    assert.equal(formatearPercentil(99.5), '>99');
+    assert.equal(formatearPercentil(2.6), '2.6');
+    assert.equal(formatearPercentil(97.4), '97.4');
+    assert.equal(formatearPercentil(81.3), '81');
+    assert.equal(formatearPercentil(3), '3');
 });
 test('Obrycki: tabla ordenada y cubre de 0 a 300 cm', () => {
     assert.equal(obryckiLMS[0].min, 0);
@@ -188,6 +201,120 @@ test('Obrycki: tabla ordenada y cubre de 0 a 300 cm', () => {
     });
 });
 test('Obrycki: talla 140 cm → M = 92,1 mm', () => {
-    const banda = obryckiLMS.find(b => 140 >= b.min && 140 <= b.max);
-    assert.equal(banda.M, 92.1);
+    assert.equal(bandaObrycki(140).M, 92.1);
+});
+test('Obrycki: sin huecos entre bandas (54,95 cm pertenece a la banda 0-54,9)', () => {
+    assert.equal(bandaObrycki(54.95).M, 50.4);
+    assert.equal(bandaObrycki(55).M, 52.9);
+    assert.equal(bandaObrycki(199.99).M, 118.5); // banda 195-199.9
+    assert.equal(bandaObrycki(300).M, 122.0);
+});
+test('Obrycki: talla 0, negativa o mayor de 300 cm → sin banda (no se calcula)', () => {
+    assert.equal(bandaObrycki(0), undefined);
+    assert.equal(bandaObrycki(-5), undefined);
+    assert.equal(bandaObrycki(301), undefined);
+});
+
+// ── Decisiones clínicas (Dra. Ortega, 2026-12-05) ─────────────────────────────
+test('sexo: sin sexo no se calcula CKiD U25 ni EKFC con creatinina (no se asume ninguno)', () => {
+    const r = calc({ sexo: '', fecha_nacimiento: '15/05/2012', fecha_analitica: '15/05/2024' });
+    ['ckid_u25_cr', 'ckid_u25_cistc', 'ckid_u25_combinado', 'ekfc_cr'].forEach(k => assert.equal(r[k], 0, k));
+    assert.ok(r.schwartz_bedside > 0, 'Schwartz no depende del sexo');
+    assert.ok(r.ekfc_cistc > 0, 'EKFC cistatina C no depende del sexo');
+});
+test('sexo: con sexo F se usan las constantes femeninas de CKiD (K=36,1 a los 12 años)', () => {
+    const r = calc({ sexo: 'F', fecha_nacimiento: '15/05/2012', fecha_analitica: '15/05/2024' });
+    assert.close(r.ckid_u25_cr, 36.1 * 1.4 / 0.65, 0.001);
+});
+test('motivos eGFR: sin sexo se avisa de CKiD y EKFC', () => {
+    const m = motivosEgfrNoCalculado({ ...base, sexo: '', fecha_nacimiento: '15/05/2012', fecha_analitica: '15/05/2024' });
+    assert.ok(m.some(t => t.includes('sexo') && t.includes('CKiD') && t.includes('EKFC')));
+});
+test('CKiD U25 no se extrapola a menores de 1 año (solo Schwartz lactante)', () => {
+    const r = calc({ talla_cm: 70, fecha_nacimiento: '01/03/2020', fecha_analitica: '01/12/2020' });
+    ['ckid_u25_cr', 'ckid_u25_cistc', 'ckid_u25_combinado', 'ekfc_cr', 'ekfc_cistc'].forEach(k => assert.equal(r[k], 0, k));
+    assert.ok(r.schwartz_lact > 0);
+});
+test('CKiD U25 sí se calcula a partir de 1 año exacto', () => {
+    const r = calc({ talla_cm: 75, fecha_nacimiento: '01/03/2020', fecha_analitica: '01/03/2021' });
+    assert.ok(r.ckid_u25_cr > 0 && r.ckid_u25_cistc > 0 && r.ckid_u25_combinado > 0);
+});
+test('Bökenkamp eliminado: ya no existe en los resultados', () => {
+    const r = calc({ fecha_nacimiento: '01/03/2020', fecha_analitica: '10/03/2020' });
+    assert.equal('bokenkamp' in r, false);
+});
+test('rango eGFR ≥2 años: ≥90 normal, 89,99 → 90,00 normal (se evalúa lo mostrado), 89,98 bajo', () => {
+    assert.equal(evaluarRango('ckid_u25_cr', 90, 5, 0).enRango, true);
+    assert.equal(evaluarRango('ckid_u25_cr', 89.996, 5, 0).enRango, true);
+    assert.equal(evaluarRango('ckid_u25_cr', 89.98, 5, 0).tipo, 'bajo');
+    assert.equal(evaluarRango('ckid_u25_cr', 100, 5, 0).rangoTexto, '≥90ml/min/1.73m²');
+});
+test('rango eGFR <2 años: todas las fórmulas usan la tabla ERC (G1 por mes de vida)', () => {
+    ['schwartz_lact', 'ckid_u25_cr', 'ckid_u25_cistc', 'ckid_u25_combinado', 'schwartz_bedside'].forEach(k => {
+        assert.equal(evaluarRango(k, 62, 0, 7).enRango, false, `${k} 7 meses (mín. 63)`);
+        assert.equal(evaluarRango(k, 63, 0, 7).enRango, true, `${k} 7 meses`);
+    });
+    assert.ok(evaluarRango('schwartz_lact', 100, 0, 7).rangoTexto.startsWith('≥63ml/min/1.73m²'));
+    assert.equal(evaluarRango('schwartz_neo', 35, 0, 0).enRango, true); // recién nacido: mes 1 → 35
+    assert.equal(evaluarRango('schwartz_neo', 34, 0, 0).tipo, 'bajo');
+});
+test('ERC <2 años: estadificación con la tabla por meses (7 meses: 63/42/21/10)', () => {
+    assert.equal(evaluarERC_Lactante(63, 7).startsWith('ERC 1'), true);
+    assert.equal(evaluarERC_Lactante(62.99, 7).startsWith('ERC 2'), true); // 62.99 se muestra 62.99 → G2
+    assert.equal(evaluarERC_Lactante(41, 7).startsWith('ERC 3'), true);
+    assert.equal(evaluarERC_Lactante(20, 7).startsWith('ERC 4'), true);
+    assert.equal(evaluarERC_Lactante(9, 7).startsWith('ERC 5'), true);
+    assert.equal(evaluarERC_Lactante(0, 7), null);
+});
+test('ERC: la tabla única tiene 24 meses y el límite de G1 coincide con el rango de normalidad', () => {
+    assert.equal(Object.keys(LIMITES_ERC_MENOR_2A).length, 24);
+    for (let m = 1; m <= 24; m++) {
+        const g1 = LIMITES_ERC_MENOR_2A[m][0];
+        assert.equal(evaluarRango('schwartz_lact', g1, 0, m).enRango, true, `mes ${m}`);
+        assert.equal(evaluarRango('schwartz_lact', g1 - 0.5, 0, m).enRango, false, `mes ${m}`);
+    }
+});
+test('KDIGO ≥2 años: G1 ≥90, G2 60-89, G3a 45-59, G3b 30-44, G4 15-29, G5 <15', () => {
+    [[90, 'G1'], [89.99, 'G2'], [60, 'G2'], [59.99, 'G3a'], [45, 'G3a'], [44.99, 'G3b'], [30, 'G3b'], [29.99, 'G4'], [15, 'G4'], [14.99, 'G5']]
+        .forEach(([v, g]) => assert.ok(evaluarGradoG(v).includes(g), `${v} → ${evaluarGradoG(v)}`));
+});
+test('KDIGO albuminuria: A1 <30, A2 30-300, A3 >300 mg/g', () => {
+    assert.ok(evaluarGradoA(29.99).includes('A1'));
+    assert.ok(evaluarGradoA(30).includes('A2'));
+    assert.ok(evaluarGradoA(300).includes('A2'));
+    assert.ok(evaluarGradoA(300.5).includes('A3'));
+});
+test('redondeo: se evalúa lo que se muestra (0,796 → 0,80 no es <0,8 en Ca/Cr de lactante)', () => {
+    assert.equal(evaluarRango('cacr', 0.794, 0, 3).enRango, true);  // 0.79
+    assert.equal(evaluarRango('cacr', 0.796, 0, 3).enRango, false); // 0.80
+});
+test('Ca/Cr (AEP 2022): <0,8 | <0,6 | <0,5 | <0,28 | <0,20, límite estricto', () => {
+    [[0, 3, 0.8, '<0.8'], [0, 9, 0.6, '<0.6'], [1, 6, 0.5, '<0.5'], [3, 0, 0.28, '<0.28'], [8, 0, 0.2, '<0.20']].forEach(([a, m, lim, txt]) => {
+        assert.equal(evaluarRango('cacr', lim - 0.01, a, m).enRango, true, `edad ${a}a${m}m`);
+        assert.equal(evaluarRango('cacr', lim, a, m).enRango, false, `límite ${lim}`);
+        assert.ok(evaluarRango('cacr', lim, a, m).rangoTexto.startsWith(txt));
+    });
+});
+test('V%: usa ≤ y el texto lo dice (0,81 está en rango, 0,82 no)', () => {
+    assert.equal(evaluarRango('vpercent', 0.81, 5, 0).enRango, true);
+    assert.equal(evaluarRango('vpercent', 0.82, 5, 0).enRango, false);
+    assert.equal(evaluarRango('vpercent', 0.5, 5, 0).rangoTexto, '≤0.81%');
+});
+test('Oxalato/Cr (AEP, litiasis tabla 2, mg/mg): <0,25 (0-6 m) | <0,10 (7 m-<2 a) | <0,06 (2-9 a) | <0,04 (≥10 a)', () => {
+    const casos = [
+        [0, 0, 0.25, '<0.25mg/mg'], [0, 6, 0.25, '<0.25mg/mg'],   // 6 meses cumplidos aún en el primer tramo
+        [0, 7, 0.10, '<0.10mg/mg'], [1, 11, 0.10, '<0.10mg/mg'],
+        [2, 0, 0.06, '<0.06mg/mg'], [9, 11, 0.06, '<0.06mg/mg'],
+        [10, 0, 0.04, '<0.04mg/mg'], [16, 0, 0.04, '<0.04mg/mg']
+    ];
+    casos.forEach(([a, m, lim, txt]) => {
+        const e = `edad ${a}a${m}m`;
+        assert.equal(evaluarRango('oxalatocr', lim - 0.01, a, m).enRango, true, e);
+        assert.equal(evaluarRango('oxalatocr', lim, a, m).enRango, false, `límite estricto, ${e}`);
+        assert.equal(evaluarRango('oxalatocr', lim, a, m).tipo, 'alto', e);
+        assert.equal(evaluarRango('oxalatocr', lim, a, m).rangoTexto, txt, e);
+    });
+});
+test('Oxalato/Cr: sin edad no se evalúa', () => {
+    assert.equal(evaluarRango('oxalatocr', 0.5, null, null).sinEdad, true);
 });
